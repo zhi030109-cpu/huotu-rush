@@ -400,10 +400,11 @@ async function worker(acc,ctx){
         var target=null;
         for(var i=0;i<list.length;i++){
           var it=list[i];
-          var sk=ctx.skipIds&&ctx.skipIds[String(it.id)];
+          var mySkip=(ctx.skipIds&&ctx.skipIds[dk])||{};var sk=mySkip[String(it.id)];
           if(sk&&(sk===1||sk>Date.now()))continue;
           var stText=String(it.status_text||it.status_name||"");
           if(/已售|售出|下架|已取消/.test(stText))continue;
+          if(Number(it.status)===2||Number(it.status)===3)continue;
           var p=parsePrice(it.price);
           if(p==null)continue;
           if(ctx.max!=null&&p>ctx.max)continue;
@@ -415,8 +416,9 @@ async function worker(acc,ctx){
         }
         code=target.collection_code||target.code||null;
         listingId=target.id;
-        log(maskPhone(acc.phone)+" 抢付锁单 ¥"+price+" status="+target.status+(code?" 编号"+code:""));
-        orderPath="/order/pay/CreateMarketOrder";
+        var isRush=Number(target.status)===4;
+        log(maskPhone(acc.phone)+" 抢付锁单 ¥"+price+" status="+target.status+(target.rush_status!=null?" rush_status="+target.rush_status:"")+(code?" 编号"+code:"")+(isRush?" 走抢购单CreateMarketOrderRush":" 走普通单CreateMarketOrder"));
+        orderPath=isRush?"/order/pay/CreateMarketOrderRush":"/order/pay/CreateMarketOrder";
         orderBody={market_goods_id:target.id,pay_way:"huifu",pay_type:4};
       }
       if(ctx.done[dk]>=ctx.cap)break;
@@ -431,19 +433,33 @@ async function worker(acc,ctx){
           orderId:d.order_id||d.id||null,orderSn:d.order_sn||d.sn||d.order_no||null});
         if(paid===true){ctx.done[dk]++;log(maskPhone(acc.phone)+" 已支付成功 "+ctx.done[dk]+"份"+(ctx.done[dk]>=ctx.cap?"，停该号":""));}
         else if(paid==="unknown"){acc._halt=true;}
-        else if(listingId!=null&&ctx.skipIds){ctx.skipIds[String(listingId)]=1;log(maskPhone(acc.phone)+" 这单跳过，继续盯下一单");}
+        else if(listingId!=null&&ctx.skipIds){(ctx.skipIds[dk]=ctx.skipIds[dk]||{})[String(listingId)]=1;log(maskPhone(acc.phone)+" 这单跳过，继续盯下一单");}
         continue;
+      }
+      if(oj.code!==1&&orderPath==="/order/pay/CreateMarketOrder"&&/已被锁定|锁定中/.test(String(oj.msg||""))){
+        log(maskPhone(acc.phone)+" 普通单报锁定，改抢购单重试这单");
+        oj=await api("/order/pay/CreateMarketOrderRush",orderBody,token);
+        if(oj.code===1){
+          var d2=oj.data||{};
+          log(maskPhone(acc.phone)+" 抢购单下单成功原始返回："+JSON.stringify(oj).slice(0,300));
+          var paid2=await onLocked(acc,{name:ctx.name,price:price,code:code,listingId:listingId,
+            orderId:d2.order_id||d2.id||null,orderSn:d2.order_sn||d2.sn||d2.order_no||null});
+          if(paid2===true){ctx.done[dk]++;log(maskPhone(acc.phone)+" 已支付成功 "+ctx.done[dk]+"份"+(ctx.done[dk]>=ctx.cap?"，停该号":""));}
+          else if(paid2==="unknown"){acc._halt=true;}
+          else if(listingId!=null&&ctx.skipIds){(ctx.skipIds[dk]=ctx.skipIds[dk]||{})[String(listingId)]=1;log(maskPhone(acc.phone)+" 这单跳过，继续盯下一单");}
+          continue;
+        }
       }
       if(isAuthFail(oj)){await relogin(acc);continue;}
       if(isFrequent(oj.msg)){await waitGate();continue;}
       if(/锁单人数已满|锁定人数已满|锁单已满|锁定已满|人数已满|已达上限|达到上限|锁定人数|锁单人数|名额已满|锁定上限|锁单上限/.test(String(oj.msg||""))&&listingId!=null&&ctx.skipIds){
-        ctx.skipIds[String(listingId)]=Date.now()+60000;
+        (ctx.skipIds[dk]=ctx.skipIds[dk]||{})[String(listingId)]=Date.now()+60000;
         log(maskPhone(acc.phone)+" 这单锁满："+oj.msg+"，60秒内跳过换下一便宜单");
         continue;
       }
       if(/已售|售出|下架|不存在|已支付|被抢|已被购买|订单已取消/.test(String(oj.msg||""))&&listingId!=null&&ctx.skipIds){
-        ctx.skipIds[String(listingId)]=1;
-        log(maskPhone(acc.phone)+" 下单失败："+oj.msg+"，跳过这单盯下一单");
+        (ctx.skipIds[dk]=ctx.skipIds[dk]||{})[String(listingId)]=1;
+        log(maskPhone(acc.phone)+" 下单失败："+oj.msg+"，本号跳过这单盯下一单（其他账号不受影响）");
         continue;
       }
       if(Date.now()-lastLog>5000){log(maskPhone(acc.phone)+" 下单失败："+(oj.msg||oj.code)+"（连打中）");lastLog=Date.now();}
