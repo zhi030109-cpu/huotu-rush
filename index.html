@@ -80,7 +80,7 @@ button:disabled{opacity:.45}
 <div class="row">
 <select id="rateLanes"><option value="1">并发1路（防限流推荐）</option><option value="2">并发2路（易频繁）</option></select>
 <input id="rateInterval" inputmode="numeric" placeholder="轮询间隔毫秒" value="500">
-<input id="rateBackoff" inputmode="numeric" placeholder="频繁退避秒" value="5">
+<input id="rateBackoff" inputmode="numeric" placeholder="频繁退避秒" value="60">
 </div>
 <p class="tip warn">限流是IP层面的：降路数、拉长间隔只能缓解，切网络（WiFi换流量）或PC版易代理轮换IP最有效。任一请求报频繁，公告监控和手动盯单全部暂停退避再恢复。</p>
 <p class="tip warn">抢付模式先付先得：汇付余额先充够，支付密码必填，锁到立刻自动付；没填支付密码只能手动点链接付，慢了会被别人先付。保持页面前台、别锁屏、关VPN。频繁锁单会阶梯禁购、可能封号。滑块验证开启时自动停并报警。</p>
@@ -116,7 +116,7 @@ button:disabled{opacity:.45}
 "use strict";
 var API="https://api.hnyiqin.asia/api";
 var LS_KEY="huotu_rush_v1";
-var state={accounts:[],spt1:"",spt2:"",watch:{name:"",max:"",cap:1,mode:"specific",autoPay:true,payPass:"",racePay:true},notice:{on:false,interval:5,cap:1},rate:{lanes:1,interval:500,backoff:5}};
+var state={accounts:[],spt1:"",spt2:"",watch:{name:"",max:"",cap:1,mode:"specific",autoPay:true,payPass:"",racePay:true},notice:{on:false,interval:5,cap:1},rate:{lanes:1,interval:500,backoff:60}};
 var gateUntil=0,gateLoggedUntil=0,listCache={};
 var running=false, wakeLock=null;
 
@@ -133,18 +133,18 @@ function save(){
   state.notice={on:$("noticeOn").checked,interval:parseInt($("noticeInterval").value,10)||5,cap:parseInt($("noticeCap").value,10)||1};
   state.rate={lanes:parseInt($("rateLanes").value,10)===2?2:1,
     interval:Math.max(100,parseInt($("rateInterval").value,10)||500),
-    backoff:Math.max(1,parseInt($("rateBackoff").value,10)||5)};
+    backoff:Math.max(1,parseInt($("rateBackoff").value,10)||60)};
   var accs=state.accounts.map(function(a){return{phone:a.phone,pass:a.pass,enabled:a.enabled};});
-  try{localStorage.setItem(LS_KEY,JSON.stringify({accounts:accs,spt1:state.spt1,spt2:state.spt2,watch:state.watch,notice:state.notice,rate:state.rate}));}catch(e){}
+  try{localStorage.setItem(LS_KEY,JSON.stringify({accounts:accs,spt1:state.spt1,spt2:state.spt2,watch:state.watch,notice:state.notice,rate:state.rate,rateBackoff60:1}));}catch(e){}
 }
 function load(){
-  try{var s=JSON.parse(localStorage.getItem(LS_KEY)||"null");if(s){state.accounts=(s.accounts||[]).map(function(a){a.enabled=a.enabled!==false;a._token=null;a._loginP=null;a._done=0;a._status="未测登录";return a;});state.spt1=s.spt1||"";state.spt2=s.spt2||"";if(s.watch){state.watch=s.watch;if(!s.watch.racePay)state.watch.autoPay=true;}if(s.notice)state.notice=s.notice;if(s.rate)state.rate={lanes:s.rate.lanes===2?2:1,interval:Math.max(100,s.rate.interval||500),backoff:Math.max(1,s.rate.backoff||5)};}}catch(e){}
+  try{var s=JSON.parse(localStorage.getItem(LS_KEY)||"null");if(s){state.accounts=(s.accounts||[]).map(function(a){a.enabled=a.enabled!==false;a._token=null;a._loginP=null;a._done=0;a._status="未测登录";return a;});state.spt1=s.spt1||"";state.spt2=s.spt2||"";if(s.watch){state.watch=s.watch;if(!s.watch.racePay)state.watch.autoPay=true;}if(s.notice)state.notice=s.notice;if(s.rate)state.rate={lanes:s.rate.lanes===2?2:1,interval:Math.max(100,s.rate.interval||500),backoff:s.rateBackoff60?Math.max(1,s.rate.backoff||60):60};}}catch(e){}
   $("spt1").value=state.spt1;$("spt2").value=state.spt2;
   $("watchName").value=state.watch.name||"";$("watchMax").value=state.watch.max||"";
   $("watchCap").value=state.watch.cap||1;$("watchMode").value=state.watch.mode||"specific";
   $("autoPay").checked=state.watch.autoPay!==false;$("payPass").value=state.watch.payPass||"";
   $("noticeOn").checked=!!state.notice.on;$("noticeInterval").value=state.notice.interval||5;$("noticeCap").value=state.notice.cap||1;
-  $("rateLanes").value=String(state.rate.lanes||1);$("rateInterval").value=state.rate.interval||500;$("rateBackoff").value=state.rate.backoff||5;
+  $("rateLanes").value=String(state.rate.lanes||1);$("rateInterval").value=state.rate.interval||500;$("rateBackoff").value=state.rate.backoff||60;
   renderAccs();
 }
 function renderAccs(){
@@ -165,9 +165,9 @@ function renderAccs(){
 }
 
 function freqPause(){
-  var until=Date.now()+(state.rate.backoff||5)*1000;
+  var until=Date.now()+(state.rate.backoff||60)*1000;
   if(until>gateUntil)gateUntil=until;
-  if(gateLoggedUntil<gateUntil){gateLoggedUntil=gateUntil;log("访问频繁，全部暂停退避"+(state.rate.backoff||5)+"秒再恢复（公告与盯单共用）");}
+  if(gateLoggedUntil<gateUntil){gateLoggedUntil=gateUntil;log("访问频繁，全部暂停退避"+(state.rate.backoff||60)+"秒再恢复（公告与盯单共用）");}
 }
 async function waitGate(){
   while(running&&Date.now()<gateUntil)await sleep(Math.min(500,gateUntil-Date.now()));
