@@ -353,7 +353,8 @@ async function worker(acc,ctx){
         var target=null;
         for(var i=0;i<list.length;i++){
           var it=list[i];
-          if(ctx.skipIds&&ctx.skipIds[String(it.id)])continue;
+          var sk=ctx.skipIds&&ctx.skipIds[String(it.id)];
+          if(sk&&(sk===1||sk>Date.now()))continue;
           var stText=String(it.status_text||it.status_name||"");
           if(/已售|售出|下架|已取消/.test(stText))continue;
           var p=parsePrice(it.price);
@@ -388,6 +389,11 @@ async function worker(acc,ctx){
       }
       if(isAuthFail(oj)){await relogin(acc);continue;}
       if(isFrequent(oj.msg)){log(maskPhone(acc.phone)+" 下单访问频繁，退避2.5秒");await sleep(2500);continue;}
+      if(/锁单人数已满|锁定人数已满|锁单已满|锁定已满|人数已满|已达上限|达到上限|锁定人数|锁单人数|名额已满|锁定上限|锁单上限/.test(String(oj.msg||""))&&listingId!=null&&ctx.skipIds){
+        ctx.skipIds[String(listingId)]=Date.now()+60000;
+        log(maskPhone(acc.phone)+" 这单锁满："+oj.msg+"，60秒内跳过换下一便宜单");
+        continue;
+      }
       if(/已售|售出|下架|不存在|已支付|被抢|已被购买|订单已取消/.test(String(oj.msg||""))&&listingId!=null&&ctx.skipIds){
         ctx.skipIds[String(listingId)]=1;
         log(maskPhone(acc.phone)+" 下单失败："+oj.msg+"，跳过这单盯下一单");
