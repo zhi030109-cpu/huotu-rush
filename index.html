@@ -45,7 +45,7 @@ button:disabled{opacity:.45}
 <body>
 <header>
 <h1>火兔市场捡漏</h1>
-<p>账号密码登录，汇付支付。2路200毫秒轮询最便宜未锁挂单，频繁自动退避2.5秒，抢到锁单先微信推送再取汇付链接。</p>
+<p>抢付模式：一个挂单可多人锁单，先付先得。账号密码登录，汇付支付。2路200毫秒轮询，最便宜挂单直接锁（被别人锁的也照锁），锁到立刻支付，付成才停该号。</p>
 </header>
 
 <section>
@@ -72,18 +72,18 @@ button:disabled{opacity:.45}
 <input id="watchCap" inputmode="numeric" placeholder="每号抢几份" value="1">
 </div>
 <select id="watchMode">
-<option value="specific">指定单（挑最便宜未锁挂单）</option>
+<option value="specific">指定单（最便宜挂单直接锁，抢付）</option>
 <option value="fast">快捷单（平台配最便宜）</option>
 </select>
-<label class="chk"><input type="checkbox" id="autoPay"> 自动支付（汇付余额扣款）</label>
-<input id="payPass" type="password" placeholder="支付密码（自动支付时填，只存本机）">
-<p class="tip warn">保持页面前台、别锁屏、关VPN。频繁锁单会阶梯禁购、可能封号；未支付订单算锁单。滑块验证开启时自动停并报警。</p>
+<label class="chk"><input type="checkbox" id="autoPay" checked> 自动支付（抢付，默认开启）</label>
+<input id="payPass" type="password" placeholder="支付密码（抢付必填，只存本机）">
+<p class="tip warn">抢付模式先付先得：汇付余额先充够，支付密码必填，锁到立刻自动付；没填支付密码只能手动点链接付，慢了会被别人先付。保持页面前台、别锁屏、关VPN。频繁锁单会阶梯禁购、可能封号。滑块验证开启时自动停并报警。</p>
 </section>
 
 <section id="payBox">
 <h2>支付链接</h2>
 <div class="big" id="payInfo"></div>
-<a id="payLink" href="#" target="_blank" rel="noopener">打开汇付支付</a>
+<a id="payLink" href="#" target="_blank" rel="noopener">立刻打开汇付支付（抢付）</a>
 </section>
 
 <section>
@@ -92,7 +92,7 @@ button:disabled{opacity:.45}
 </section>
 
 <div class="bottombar">
-<button id="btnStart">开始捡漏</button>
+<button id="btnStart">开始抢付</button>
 <button id="btnStop">停止</button>
 </div>
 
@@ -100,7 +100,7 @@ button:disabled{opacity:.45}
 "use strict";
 var API="https://api.hnyiqin.asia/api";
 var LS_KEY="huotu_rush_v1";
-var state={accounts:[],spt1:"",spt2:"",watch:{name:"",max:"",cap:1,mode:"specific",autoPay:false,payPass:""}};
+var state={accounts:[],spt1:"",spt2:"",watch:{name:"",max:"",cap:1,mode:"specific",autoPay:true,payPass:"",racePay:true}};
 var running=false, wakeLock=null;
 
 function $(id){return document.getElementById(id);}
@@ -112,16 +112,16 @@ function save(){
   state.spt1=$("spt1").value.trim();state.spt2=$("spt2").value.trim();
   state.watch={name:$("watchName").value.trim(),max:$("watchMax").value.trim(),
     cap:parseInt($("watchCap").value,10)||1,mode:$("watchMode").value,
-    autoPay:$("autoPay").checked,payPass:$("payPass").value};
+    autoPay:$("autoPay").checked,payPass:$("payPass").value,racePay:true};
   var accs=state.accounts.map(function(a){return{phone:a.phone,pass:a.pass,enabled:a.enabled};});
   try{localStorage.setItem(LS_KEY,JSON.stringify({accounts:accs,spt1:state.spt1,spt2:state.spt2,watch:state.watch}));}catch(e){}
 }
 function load(){
-  try{var s=JSON.parse(localStorage.getItem(LS_KEY)||"null");if(s){state.accounts=(s.accounts||[]).map(function(a){a.enabled=a.enabled!==false;a._token=null;a._loginP=null;a._done=0;a._status="未测登录";return a;});state.spt1=s.spt1||"";state.spt2=s.spt2||"";if(s.watch)state.watch=s.watch;}}catch(e){}
+  try{var s=JSON.parse(localStorage.getItem(LS_KEY)||"null");if(s){state.accounts=(s.accounts||[]).map(function(a){a.enabled=a.enabled!==false;a._token=null;a._loginP=null;a._done=0;a._status="未测登录";return a;});state.spt1=s.spt1||"";state.spt2=s.spt2||"";if(s.watch){state.watch=s.watch;if(!s.watch.racePay)state.watch.autoPay=true;}}}catch(e){}
   $("spt1").value=state.spt1;$("spt2").value=state.spt2;
   $("watchName").value=state.watch.name||"";$("watchMax").value=state.watch.max||"";
   $("watchCap").value=state.watch.cap||1;$("watchMode").value=state.watch.mode||"specific";
-  $("autoPay").checked=!!state.watch.autoPay;$("payPass").value=state.watch.payPass||"";
+  $("autoPay").checked=state.watch.autoPay!==false;$("payPass").value=state.watch.payPass||"";
   renderAccs();
 }
 function renderAccs(){
@@ -241,39 +241,87 @@ async function doPayLink(acc,orderId,orderSn){
   var body={order_id:orderId,order_number:orderSn,pay_way:"huifu",pay_type:4,order_type:2,
     pay_scene:"H5",
     returnurl:encodeURIComponent("https://h5.hnyiqin.asia/#/pages/order/defaultDetail?id="+orderId),
-    pay_password:state.watch.autoPay?(state.watch.payPass||null):null};
+    pay_password:(state.watch.autoPay&&state.watch.payPass)?state.watch.payPass:null};
   var j=await api("/order/pay/doPay",body,token);
   if(isAuthFail(j)){token=await relogin(acc);j=await api("/order/pay/doPay",body,token);}
   log(maskPhone(acc.phone)+" doPay返回："+JSON.stringify(j).slice(0,300));
   var d=j.data||{};
-  if(d.balancePay)return{paid:true,link:null};
+  if(d.balancePay)return{paid:true,link:null,code:j.code,msg:j.msg};
   var link=(d.pay&&(d.pay.pay_url||d.pay.url))||d.redirect_url||(d.info&&d.info.redirect_url)||null;
-  return{paid:false,link:link,msg:j.msg};
+  return{paid:false,link:link,code:j.code,msg:j.msg};
 }
-
-async function onLocked(acc,info){
-  acc._done++;
-  var label=maskPhone(acc.phone)+" 锁单成功 "+state.watch.name+(info.price!=null?" ¥"+info.price:"")+(info.code?" 编号"+info.code:"");
-  log(label+"，支付链接马上跟上");
-  await pushWx("火兔锁单成功 "+state.watch.name+(info.price!=null?" "+info.price+"元":"")+" 支付链接马上跟上");
-  try{
-    var r=await doPayLink(acc,info.orderId,info.orderSn);
-    if(r.paid){
-      log(maskPhone(acc.phone)+" 汇付余额已直接扣款，去App订单核对");
-      await pushWx("火兔已余额支付 "+state.watch.name+" 去App订单核对");
-      showPay(label+"（已余额支付）",null);
-    }else if(r.link){
-      log(maskPhone(acc.phone)+" 汇付支付链接已取到");
-      await pushWx("捡漏支付链接 "+state.watch.name+(info.price!=null?" "+info.price+"元":"")+" 火兔",r.link);
-      showPay(label,r.link);
-    }else{
-      log(maskPhone(acc.phone)+" 没取到支付链接"+(r.msg?"："+r.msg:"")+"，去App订单付款，不要重复下单");
-      await pushWx("火兔锁单成功但没取到链接 去App订单付款");
-    }
-  }catch(e){
-    log(maskPhone(acc.phone)+" 取支付链接异常："+e.message+"，去App订单付款，不要重复下单");
-    await pushWx("火兔锁单成功但取链接异常 去App订单付款");
+// 订单状态（前端JS实证）：1待支付 2转入成功 7支付成功转入中 3已取消 5待退款 6已退款
+async function pollOrderPaid(acc,orderId,seconds){
+  if(!orderId)return"unknown";
+  var end=Date.now()+seconds*1000,lastStatus=null;
+  while(running&&Date.now()<end){
+    try{
+      var token=await ensureToken(acc);
+      var j=await api("/order/order/saleMarketOrderDetail",{order_id:orderId},token);
+      if(isAuthFail(j)){await relogin(acc);continue;}
+      var d=j.data||{};
+      var st=String(d.status!==undefined?d.status:(d.order_status!==undefined?d.order_status:""));
+      if(st&&st!==lastStatus){log(maskPhone(acc.phone)+" 订单状态="+st+"（1待支付 2转入成功 7支付成功转入中 3已取消）");lastStatus=st;}
+      if(st==="2"||st==="7")return"paid";
+      if(st==="3"||st==="5"||st==="6")return"failed";
+    }catch(e){log(maskPhone(acc.phone)+" 查订单状态异常："+e.message);}
+    await sleep(2000);
   }
+  return lastStatus==="1"?"pending":"unknown";
+}
+// 返回 true=支付成功停该号；false=支付失败/被别人先付，继续盯下一单；"unknown"=状态不明停该号防重复买
+async function onLocked(acc,info){
+  var label=maskPhone(acc.phone)+" 锁单成功 "+state.watch.name+(info.price!=null?" ¥"+info.price:"")+(info.code?" 编号"+info.code:"");
+  log(label+"，立刻支付（抢付先付先得）");
+  pushWx("火兔锁单成功 "+state.watch.name+(info.price!=null?" "+info.price+"元":"")+" 正在抢付");
+  var r=null;
+  for(var attempt=0;attempt<3;attempt++){
+    try{r=await doPayLink(acc,info.orderId,info.orderSn);}
+    catch(e){
+      log(maskPhone(acc.phone)+" 支付异常："+e.message+"，查订单状态确认");
+      var st0=await pollOrderPaid(acc,info.orderId,30);
+      if(st0==="paid"){await pushWx("火兔支付成功 "+state.watch.name+" 去App订单核对");showPay(label+"（已支付）",null);return true;}
+      if(st0==="failed"){await pushWx("火兔支付失败继续盯下一单 "+state.watch.name);return false;}
+      await pushWx("火兔锁单后支付状态不明 去App订单核对");
+      return"unknown";
+    }
+    if(r.paid){
+      log(maskPhone(acc.phone)+" 汇付余额已直接扣款，支付成功");
+      await pushWx("火兔支付成功 "+state.watch.name+(info.price!=null?" "+info.price+"元":"")+" 已余额扣款");
+      showPay(label+"（已支付）",null);
+      return true;
+    }
+    if(r.code===1)break;
+    // doPay业务失败：被别人先付/订单失效等，服务端msg原样
+    log(maskPhone(acc.phone)+" 支付失败："+(r.msg||r.code));
+    if(isFrequent(r.msg)&&attempt<2){log("访问频繁，退避2.5秒重试支付");await sleep(2500);continue;}
+    await pushWx("火兔支付失败继续盯下一单 "+state.watch.name+" "+(r.msg||""));
+    return false;
+  }
+  if(r&&r.link){
+    log(maskPhone(acc.phone)+" 汇付支付链接已取到，立刻打开付款，抢付要快");
+    showPay(label,r.link);
+    try{window.open(r.link,"_blank");}catch(e){}
+    pushWx("抢付支付链接 "+state.watch.name+(info.price!=null?" "+info.price+"元":"")+" 火兔立刻付款",r.link);
+  }else{
+    log(maskPhone(acc.phone)+" doPay成功但没取到链接，查订单状态确认是否已付");
+    pushWx("火兔锁单成功没取到链接 去App订单立刻付款");
+  }
+  var st=await pollOrderPaid(acc,info.orderId,180);
+  if(st==="paid"){
+    log(maskPhone(acc.phone)+" 支付成功，停该号");
+    await pushWx("火兔支付成功 "+state.watch.name+" 去App订单核对");
+    showPay(label+"（已支付）",null);
+    return true;
+  }
+  if(st==="failed"){
+    log(maskPhone(acc.phone)+" 订单已取消或被别人先付，继续盯下一单");
+    await pushWx("火兔这单没付成继续盯下一单 "+state.watch.name);
+    return false;
+  }
+  log(maskPhone(acc.phone)+" 支付状态不明（"+st+"），停该号防重复买，去App订单核对");
+  await pushWx("火兔支付状态不明停该号 去App订单核对");
+  return"unknown";
 }
 function showPay(info,link){
   $("payBox").style.display="block";
@@ -284,10 +332,10 @@ function showPay(info,link){
 
 async function worker(acc,ctx){
   var lastLog=0;
-  while(running&&acc._done<ctx.cap){
+  while(running&&!acc._halt&&acc._done<ctx.cap){
     try{
       var token=await ensureToken(acc);
-      var orderBody,orderPath,price=null,code=null;
+      var orderBody,orderPath,price=null,code=null,listingId=null;
       if(ctx.mode==="fast"){
         orderPath="/order/pay/fastOrderNew";
         orderBody={goods_id:ctx.goodsId,key:ctx.key,pay_way:"huifu"};
@@ -300,36 +348,54 @@ async function worker(acc,ctx){
           if(Date.now()-lastLog>5000){log(maskPhone(acc.phone)+" 查挂单失败："+(j.msg||j.code));lastLog=Date.now();}
           await sleep(200);continue;
         }
-        var list=(j.data&&j.data.list)||[];
+        var list=((j.data&&j.data.list)||[]).slice();
+        list.sort(function(a,b){var pa=parsePrice(a.price),pb=parsePrice(b.price);return (pa==null?1e18:pa)-(pb==null?1e18:pb);});
         var target=null;
         for(var i=0;i<list.length;i++){
           var it=list[i];
-          if(String(it.status)!=="1")continue;
+          if(ctx.skipIds&&ctx.skipIds[String(it.id)])continue;
+          var stText=String(it.status_text||it.status_name||"");
+          if(/已售|售出|下架|已取消/.test(stText))continue;
           var p=parsePrice(it.price);
-          if(ctx.max!=null&&(p==null||p>ctx.max))continue;
+          if(p==null)continue;
+          if(ctx.max!=null&&p>ctx.max)continue;
           target=it;price=p;break;
         }
         if(!target){
-          if(Date.now()-lastLog>5000){log(maskPhone(acc.phone)+" 暂无符合条件的未锁挂单"+(list.length?"，最便宜¥"+list[0].price+" status="+list[0].status:""));lastLog=Date.now();}
+          if(Date.now()-lastLog>5000){log(maskPhone(acc.phone)+" 暂无符合条件的挂单"+(list.length?"，最便宜¥"+list[0].price+" status="+list[0].status:""));lastLog=Date.now();}
           await sleep(200);continue;
         }
         code=target.collection_code||target.code||null;
+        listingId=target.id;
+        log(maskPhone(acc.phone)+" 抢付锁单 ¥"+price+" status="+target.status+(code?" 编号"+code:""));
         orderPath="/order/pay/CreateMarketOrder";
         orderBody={market_goods_id:target.id,pay_way:"huifu",pay_type:4};
       }
       if(acc._done>=ctx.cap)break;
+      if((acc._pending||0)+acc._done>=ctx.cap){await sleep(200);continue;}
+      acc._pending=(acc._pending||0)+1;
+      try{
       var oj=await api(orderPath,orderBody,token);
       if(oj.code===1){
         var d=oj.data||{};
         log(maskPhone(acc.phone)+" 下单成功原始返回："+JSON.stringify(oj).slice(0,300));
-        await onLocked(acc,{price:price,code:code,
+        var paid=await onLocked(acc,{price:price,code:code,listingId:listingId,
           orderId:d.order_id||d.id||null,orderSn:d.order_sn||d.sn||d.order_no||null});
+        if(paid===true){acc._done++;log(maskPhone(acc.phone)+" 已支付成功 "+acc._done+"份"+(acc._done>=ctx.cap?"，停该号":""));}
+        else if(paid==="unknown"){acc._halt=true;}
+        else if(listingId!=null&&ctx.skipIds){ctx.skipIds[String(listingId)]=1;log(maskPhone(acc.phone)+" 这单跳过，继续盯下一单");}
         continue;
       }
       if(isAuthFail(oj)){await relogin(acc);continue;}
       if(isFrequent(oj.msg)){log(maskPhone(acc.phone)+" 下单访问频繁，退避2.5秒");await sleep(2500);continue;}
+      if(/已售|售出|下架|不存在|已支付|被抢|已被购买|订单已取消/.test(String(oj.msg||""))&&listingId!=null&&ctx.skipIds){
+        ctx.skipIds[String(listingId)]=1;
+        log(maskPhone(acc.phone)+" 下单失败："+oj.msg+"，跳过这单盯下一单");
+        continue;
+      }
       if(Date.now()-lastLog>5000){log(maskPhone(acc.phone)+" 下单失败："+(oj.msg||oj.code)+"（连打中）");lastLog=Date.now();}
       await sleep(200);
+      }finally{acc._pending--;}
     }catch(e){
       if(Date.now()-lastLog>5000){log(maskPhone(acc.phone)+" 异常："+e.message);lastLog=Date.now();}
       await sleep(1000);
@@ -344,13 +410,14 @@ async function start(){
   if(!name){log("先填藏品名（与市场页完全一致）");return;}
   var accs=state.accounts.filter(function(a){return a.enabled;});
   if(!accs.length){log("没有启用的账号");return;}
-  if(state.watch.autoPay&&!state.watch.payPass)log("已勾自动支付但没填支付密码，将按手动付款取链接");
+  if(state.watch.autoPay&&!state.watch.payPass)log("抢付必填支付密码：没填只能锁单后手动点链接付，慢了会被别人先付");
+  if(!state.watch.autoPay)log("自动支付已关：锁单后手动点链接抢付，要快");
   running=true;
-  $("btnStart").disabled=true;$("btnStart").textContent="捡漏中…";
+  $("btnStart").disabled=true;$("btnStart").textContent="抢付中…";
   try{if(navigator.wakeLock)wakeLock=await navigator.wakeLock.request("screen");}catch(e){}
   var ctx={cap:state.watch.cap||1,mode:state.watch.mode,
-    max:state.watch.max===""?null:parseFloat(state.watch.max),goodsId:null,key:null};
-  log("开始捡漏《"+name+"》最高价"+(ctx.max==null?"不限":"¥"+ctx.max)+" 每号"+ctx.cap+"份 "+(ctx.mode==="fast"?"快捷单":"指定单")+" "+(state.watch.autoPay?"自动支付":"手动付款"));
+    max:state.watch.max===""?null:parseFloat(state.watch.max),goodsId:null,key:null,skipIds:{}};
+  log("开始抢付《"+name+"》最高价"+(ctx.max==null?"不限":"¥"+ctx.max)+" 每号"+ctx.cap+"份 "+(ctx.mode==="fast"?"快捷单":"指定单")+" "+(state.watch.autoPay?"自动支付":"手动付款"));
   try{
     if(await sliderCheck(ctx.mode)){
       log("滑块验证已开启，停手报警，不硬闯");
@@ -361,7 +428,7 @@ async function start(){
   }catch(e){log("读滑块开关异常："+e.message+"，继续尝试");}
   var ready=[];
   for(var i=0;i<accs.length;i++){
-    var acc=accs[i];acc._done=0;
+    var acc=accs[i];acc._done=0;acc._pending=0;acc._halt=false;
     try{
       await ensureToken(acc);
       var opened=await checkHuifu(acc);acc._huifu=opened;
@@ -390,7 +457,7 @@ async function start(){
 }
 function stop(){
   running=false;
-  $("btnStart").disabled=false;$("btnStart").textContent="开始捡漏";
+  $("btnStart").disabled=false;$("btnStart").textContent="开始抢付";
   if(wakeLock){try{wakeLock.release();}catch(e){}wakeLock=null;}
   log("已停止");
 }
@@ -410,7 +477,7 @@ $("btnStop").onclick=stop;
   $(id).addEventListener("change",save);
 });
 load();
-log("页面就绪。添加账号测登录，填SPT测试推送，填藏品名和最高价后开始捡漏。");
+log("页面就绪。抢付模式：添加账号测登录，填SPT和支付密码，填藏品名和最高价后开始抢付。");
 </script>
 </body>
 </html>
