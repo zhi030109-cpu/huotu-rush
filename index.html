@@ -317,7 +317,7 @@ async function pollOrderPaid(acc,orderId,seconds){
 async function onLocked(acc,info){
   var label=maskPhone(acc.phone)+" 锁单成功 "+(info.name||state.watch.name)+(info.price!=null?" ¥"+info.price:"")+(info.code?" 编号"+info.code:"");
   log(label+"，立刻支付（抢付先付先得）");
-  pushWx("火兔锁单成功 "+(info.name||state.watch.name)+(info.price!=null?" "+info.price+"元":"")+" 正在抢付");
+  pushCard(acc,info,null);
   var r=null;
   for(var attempt=0;attempt<3;attempt++){
     try{r=await doPayLink(acc,info.orderId,info.orderSn);}
