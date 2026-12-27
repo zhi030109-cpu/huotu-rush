@@ -463,7 +463,7 @@ async function worker(acc,ctx){
       }
       if(isAuthFail(oj)){await relogin(acc);continue;}
       if(isFrequent(oj.msg)){await waitGate();continue;}
-      if(/锁单人数已满|锁定人数已满|锁单已满|锁定已满|人数已满|已达上限|达到上限|锁定人数|锁单人数|名额已满|锁定上限|锁单上限/.test(String(oj.msg||""))&&listingId!=null&&ctx.skipIds){
+      if(/无法锁定|锁单人数已满|锁定人数已满|锁单已满|锁定已满|人数已满|已达上限|达到上限|锁定人数|锁单人数|名额已满|锁定上限|锁单上限/.test(String(oj.msg||""))&&listingId!=null&&ctx.skipIds){
         (ctx.skipIds[dk]=ctx.skipIds[dk]||{})[String(listingId)]=Date.now()+60000;
         log(maskPhone(acc.phone)+" 这单锁满："+oj.msg+"，60秒内跳过换下一便宜单");
         continue;
