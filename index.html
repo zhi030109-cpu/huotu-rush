@@ -245,7 +245,7 @@ async function pushCard(acc,info,url){
   if(info.orderSn||info.orderId)rows.push(["订单号",String(info.orderSn||info.orderId)]);
   var body='<h3 style="color:#7b2d8b">'+title+'</h3>'+(url?'<p><a href="'+url+'">查看链接</a></p>':'')+rows.map(function(r){return '<p>'+r[0]+' '+r[1]+'</p>';}).join("")+(url?'<p>支付链接 <a href="'+url+'">点此支付</a></p>':'')+'<p>时间 '+new Date().toLocaleString()+'</p>';
   save();var spts=[state.spt1,state.spt2].filter(Boolean);
-  for(var i=0;i<spts.length;i++){try{var r=await fetch("https://wxpusher.zjiecode.com/api/send/message/"+spts[i]+"/"+encodeURIComponent(body)+"?summary="+encodeURIComponent(title)+"&contentType=2"+(url?"&url="+encodeURIComponent(url):""));var j=await r.json();log("微信卡片推送"+(i+1)+" code="+(j.code!==undefined?j.code:r.status));}catch(e){log("微信推送失败："+e.message);}}
+  for(var i=0;i<spts.length;i++){try{var r=await fetch("https://wxpusher.zjiecode.com/api/send/message",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({spt:spts[i],content:body,summary:title,contentType:2,url:url||""})});var j=await r.json();log("微信卡片推送"+(i+1)+" code="+(j.code!==undefined?j.code:r.status)+" "+(j.msg||""));}catch(e){log("微信推送失败："+e.message);}}
 }
 
 async function sliderCheck(mode){
