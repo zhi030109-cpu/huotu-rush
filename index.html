@@ -6,50 +6,54 @@
 <title>火兔市场捡漏</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#f4f6fb;color:#1e2630;padding-bottom:96px}
-header{background:linear-gradient(135deg,#c81e1e,#ff6b35);color:#fff;padding:16px}
-header h1{margin:0;font-size:20px}
-header p{margin:6px 0 0;font-size:13px;opacity:.92;line-height:1.5}
-section{background:#fff;margin:12px;border-radius:14px;padding:14px;box-shadow:0 1px 4px rgba(90,20,20,.08)}
-section h2{margin:0 0 10px;font-size:16px}
-input,select{width:100%;padding:12px;border:1px solid #d5dbe8;border-radius:10px;font-size:16px;margin:0 0 10px;background:#fff}
+body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#fdf3f3;color:#3d2226;padding-bottom:110px}
+header{background:#fff;color:#2b2b2b;padding:18px 16px 14px;border-bottom:1px solid #f6e3e3}
+header h1{margin:0;font-size:21px;text-align:center}
+header p{margin:8px 0 0;font-size:13px;color:#8a6d70;line-height:1.5}
+section{background:#fffaf9;margin:14px 12px;border-radius:18px;padding:16px 14px;box-shadow:0 1px 6px rgba(180,60,60,.07);border:1px solid #f7e6e6}
+section h2{margin:0 0 14px;font-size:17px;color:#2b2b2b;border-left:4px solid #c81e1e;padding-left:10px;line-height:1.2}
+input,select{width:100%;padding:14px;border:1px solid #ecd9d9;border-radius:14px;font-size:16px;margin:0 0 12px;background:#fff7f6;color:#333}
+input::placeholder{color:#c4a9ab}
 .row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
-button{border:0;border-radius:10px;padding:12px 10px;font-size:15px;background:#c81e1e;color:#fff;cursor:pointer;width:100%}
+button{border:0;border-radius:14px;padding:13px 10px;font-size:15px;background:#c81e1e;color:#fff;cursor:pointer;width:100%}
 button.ghost{background:#fdf0ec;color:#c81e1e}
 button.danger{background:#fdecec;color:#c81e1e}
-button:disabled{opacity:.45}
-.card{border:1px solid #e3e8f2;border-radius:12px;padding:10px;margin:0 0 10px}
+button:disabled{opacity:.55}
+.quick{display:flex;gap:8px;margin:-4px 0 12px}
+.quick button{width:auto;flex:0 0 auto;padding:7px 16px;border-radius:999px;background:#fff;border:1px solid #ecd9d9;color:#5a3a3d;font-size:14px}
+.card{border:1px solid #f3e0e0;border-radius:14px;padding:12px;margin:0 0 10px;background:#fff}
 .card .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .card .name{font-weight:600;font-size:15px;word-break:break-all}
-.card .sub{font-size:13px;color:#5b6b82;margin-top:4px;line-height:1.6}
+.card .sub{font-size:13px;color:#8a6d70;margin-top:4px;line-height:1.6}
 .card .ops{display:flex;gap:8px;margin-top:8px}.card .ops button{flex:1;padding:9px}
 .badge{display:inline-block;background:#fdf0ec;color:#c81e1e;border-radius:999px;padding:2px 8px;font-size:12px;margin-right:4px}
 .switch{position:relative;width:48px;height:28px;flex:0 0 48px}
 .switch input{opacity:0;width:100%;height:100%;margin:0;position:absolute;z-index:2}
-.switch i{position:absolute;inset:0;background:#cbd5e1;border-radius:999px;transition:.2s}
-.switch i:after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;background:#fff;border-radius:50%;transition:.2s}
-.switch input:checked+i{background:#16a34a}.switch input:checked+i:after{left:23px}
+.switch i{position:absolute;inset:0;background:#e8d5d5;border-radius:999px;transition:.2s}
+.switch i:after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;background:#fff;border-radius:50%;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.switch input:checked+i{background:#c81e1e}.switch input:checked+i:after{left:23px}
 #payBox{display:none;background:#fff7e6;border:2px solid #f59e0b}
 #payBox .big{font-size:18px;font-weight:700;line-height:1.5;word-break:break-all}
-#payBox a{display:block;text-align:center;background:#f59e0b;color:#fff;text-decoration:none;font-size:18px;font-weight:700;padding:16px;border-radius:12px;margin-top:10px}
-#log{background:#0b1220;color:#4ade80;border-radius:12px;padding:12px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.7;height:260px;overflow-y:auto;white-space:pre-wrap;word-break:break-all}
-.tip{font-size:13px;color:#5b6b82;line-height:1.7}
+#payBox a{display:block;text-align:center;background:#f59e0b;color:#fff;text-decoration:none;font-size:18px;font-weight:700;padding:16px;border-radius:14px;margin-top:10px}
+#log{background:#2a1518;color:#7ee2a0;border-radius:14px;padding:12px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.7;height:260px;overflow-y:auto;white-space:pre-wrap;word-break:break-all}
+.tip{font-size:13px;color:#8a6d70;line-height:1.7}
 .warn{color:#b45309}
-.bottombar{position:fixed;left:0;right:0;bottom:0;background:#fff;padding:12px;box-shadow:0 -2px 12px rgba(90,20,20,.14);display:flex;gap:10px}
-.bottombar button{flex:1;padding:16px;font-size:18px;font-weight:700;border-radius:14px}
-#btnStop{background:#eef2fb;color:#c81e1e}
-.chk{display:flex;align-items:center;gap:8px;font-size:15px;margin:0 0 10px}
-.chk input{width:auto;margin:0}
+.bottombar{position:fixed;left:0;right:0;bottom:0;background:rgba(255,250,249,.96);padding:12px;box-shadow:0 -2px 14px rgba(180,60,60,.14);display:flex;gap:10px}
+.bottombar button{flex:1;padding:17px;font-size:18px;font-weight:700;border-radius:16px;background:linear-gradient(135deg,#d32f2f,#b71c1c)}
+#btnStop{flex:0 0 96px;background:#fdf0ec;color:#c81e1e}
+.chk{display:flex;align-items:center;gap:8px;font-size:15px;margin:0 0 12px}
+.chk input{width:auto;margin:0;accent-color:#c81e1e}
+.lbl{font-size:14px;color:#5a3a3d;margin:0 0 6px}
 </style>
 </head>
 <body>
 <header>
-<h1>火兔市场捡漏</h1>
+<h1>自助上号 · 火兔</h1>
 <p>抢付模式：一个挂单可多人锁单，先付先得。账号密码登录，汇付支付。默认1路500毫秒轮询防限流，最便宜挂单直接锁（被别人锁的也照锁），锁到立刻支付，付成才停该号。</p>
 </header>
 
 <section>
-<h2>第1步 账号（多账号）</h2>
+<h2>平台与账号</h2>
 <div id="accList"></div>
 <input id="newPhone" inputmode="tel" placeholder="手机号">
 <input id="newPass" type="password" placeholder="登录密码">
@@ -58,25 +62,27 @@ button:disabled{opacity:.45}
 </section>
 
 <section>
-<h2>第2步 WxPusher 推送</h2>
+<h2>推送通知</h2>
 <input id="spt1" placeholder="SPT（微信1）">
-<input id="spt2" placeholder="SPT（微信2，可空）"><input id="wxAppToken" placeholder="WxPusher appToken（标准推送）" value="AT_CHiMqJK6fe3zrKLOMAmXDwPjCiTZqcak"><input id="wxUid" placeholder="WxPusher UID" value="UID_w7V3mEYQT5BBZYJSR18ZxweiWnPm">
+<input id="spt2" placeholder="SPT（微信2，可空）"><input id="wxAppToken" placeholder="WxPusher appToken（标准推送）" value="AT_CHiMqJK6fe3zrKLOMAmXDwPjCiTZqcak"><input id="wxUid" placeholder="WxPusher UID" value="UID_lxe1TFXhLHrRz759DBp1drGZMlCf">
 <button class="ghost" id="btnTestPush">测试推送</button>
 </section>
 
 <section>
-<h2>第3步 盯单</h2>
-<input id="watchName" placeholder="藏品名（与市场页完全一致）">
-<div class="row">
-<input id="watchMax" inputmode="decimal" placeholder="最高价（空=不限）">
-<input id="watchCap" inputmode="numeric" placeholder="每号抢几份" value="1">
-</div>
-<select id="watchMode">
-<option value="specific">指定单（最便宜挂单直接锁，抢付）</option>
-<option value="fast">快捷单（平台配最便宜）</option>
+<h2>任务参数</h2>
+<p class="lbl">抢购藏品</p><input id="watchName" placeholder="搜索选择或手动输入藏品名（与市场页完全一致）">
+<p class="lbl">抢购数量（每号）</p>
+<input id="watchCap" inputmode="numeric" placeholder="请输入抢购数量" value="1">
+<div class="quick"><button type="button" data-qty="1">1 个</button><button type="button" data-qty="2">2 个</button><button type="button" data-qty="5">5 个</button><button type="button" data-qty="10">10 个</button></div>
+<p class="lbl">抢购价格（最高价，空=不限）</p>
+<input id="watchMax" inputmode="decimal" placeholder="请输入抢购价格">
+<div class="quick"><button type="button" data-price="-1">-1r</button><button type="button" data-price="1">+1r</button><button type="button" data-price="5">+5r</button></div>
+<p class="lbl">抢购模式</p><select id="watchMode">
+<option value="specific">指定单 · 抢付（最便宜挂单直接锁）</option>
+<option value="fast">快捷（退市选用）</option>
 </select>
 <label class="chk"><input type="checkbox" id="autoPay" checked> 自动支付（抢付，默认开启）</label>
-<input id="payPass" type="password" placeholder="支付密码（抢付必填，只存本机）">
+<p class="lbl">支付密码</p><input id="payPass" type="password" placeholder="选填，留空则提取支付链接（抢付必填，只存本机）"><p class="tip">支付通道：汇付</p>
 <div class="row">
 <select id="rateLanes"><option value="1">并发1路（防限流推荐）</option><option value="2">并发2路（易频繁）</option></select>
 <input id="rateInterval" inputmode="numeric" placeholder="轮询间隔毫秒" value="500">
@@ -87,7 +93,7 @@ button:disabled{opacity:.45}
 </section>
 
 <section>
-<h2>第4步 公告监控（自动锁单）</h2>
+<h2>公告监控（自动锁单）</h2>
 <label class="chk"><input type="checkbox" id="noticeOn"> 开启公告监控</label>
 <div class="row">
 <input id="noticeInterval" inputmode="numeric" placeholder="轮询间隔秒" value="5">
@@ -108,7 +114,7 @@ button:disabled{opacity:.45}
 </section>
 
 <div class="bottombar">
-<button id="btnStart">开始抢付</button>
+<button id="btnStart">一键上车 · 捡漏</button>
 <button id="btnStop">停止</button>
 </div>
 
@@ -610,7 +616,7 @@ async function start(){
 }
 function stop(){
   running=false;
-  $("btnStart").disabled=false;$("btnStart").textContent="开始抢付";
+  $("btnStart").disabled=false;$("btnStart").textContent="一键上车 · 捡漏";
   if(wakeLock){try{wakeLock.release();}catch(e){}wakeLock=null;}
   log("已停止");
 }
@@ -629,13 +635,15 @@ $("btnStop").onclick=stop;
 ["spt1","spt2","watchName","watchMax","watchCap","watchMode","autoPay","payPass","noticeOn","noticeInterval","noticeCap","rateLanes","rateInterval","rateBackoff"].forEach(function(id){
   $(id).addEventListener("change",save);
 });
+document.querySelectorAll("[data-qty]").forEach(function(b){b.onclick=function(){$("watchCap").value=b.dataset.qty;save();};});
+document.querySelectorAll("[data-price]").forEach(function(b){b.onclick=function(){var v=parseFloat($("watchMax").value)||0;v=Math.max(0,Math.round((v+parseFloat(b.dataset.price))*100)/100);$("watchMax").value=v;save();};});
 load();
 log("页面就绪。抢付模式：添加账号测登录，填SPT和支付密码，填藏品名和最高价后开始抢付。");
 </script>
 
 <script>
 (function(){
-var AT="AT_CHiMqJK6fe3zrKLOMAmXDwPjCiTZqcak",UID="UID_w7V3mEYQT5BBZYJSR18ZxweiWnPm";
+var AT="AT_CHiMqJK6fe3zrKLOMAmXDwPjCiTZqcak",UID="UID_lxe1TFXhLHrRz759DBp1drGZMlCf";
 function g(id){return document.getElementById(id);}
 function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
 window.wxCardHtml=function(t,url){
