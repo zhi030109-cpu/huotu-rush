@@ -636,7 +636,7 @@ $("btnAddAcc").onclick=function(){
   save();renderAccs();
   log("已添加账号 "+maskPhone(phone)+"，点测登录验证");
 };
-$("btnTestPush").onclick=function(){pushWx("火兔捡漏测试推送");};
+$("btnTestPush").onclick=function(){pushCard({phone:"测试账号"},{name:"测试藏品",price:1,orderSn:"TEST"},location.href);};
 $("btnStart").onclick=start;
 $("btnStop").onclick=stop;
 ["spt1","spt2","watchName","watchMax","watchCap","watchMode","autoPay","payPass","noticeOn","noticeInterval","noticeCap","rateLanes","rateInterval","rateBackoff"].forEach(function(id){
