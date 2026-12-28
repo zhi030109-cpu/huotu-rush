@@ -91,7 +91,7 @@ header p{text-align:center}
 <section>
 <h2>市场捡漏</h2>
 <p class="lbl">抢购藏品</p>
-<div class="row"><input id="watchName" placeholder="选藏品自动检测，或手动输入藏品名（与市场页完全一致）" style="flex:2.2"><button type="button" id="btnPickGoods" class="ghost">选藏品 ▼</button></div>
+<div class="row"><input id="watchName" placeholder="点选藏品拉列表，或手动输入藏品名（与市场页完全一致）" style="flex:2.2"><button type="button" id="btnPickGoods" class="ghost">选藏品 ▼</button></div>
 <div class="row">
 <div><p class="lbl">最高单价（空=不限）</p><input id="watchMax" inputmode="decimal" placeholder="最高单价"></div>
 <div><p class="lbl">数量（每号）</p><input id="watchCap" inputmode="numeric" placeholder="数量" value="1"></div>
@@ -201,6 +201,8 @@ var API="https://api.hnyiqin.asia/api";
 var LS_KEY="huotu_rush_v1";
 var state={accounts:[],spt1:"",spt2:"",watch:{name:"",max:"",cap:1,mode:"specific",autoPay:true,payPass:"",racePay:true},notice:{on:false,interval:5,cap:1,keyword:"",hardCap:""},rate:{lanes:1,interval:500,backoff:60}};
 var gateUntil=0,gateLoggedUntil=0,listCache={};
+var marketGoods=[],marketGoodsAt=0,marketGoodsComplete=false;
+var apiSlotChain=Promise.resolve(),lastApiStart=0;
 var running=false, wakeLock=null, sellRunning=false, sellStop=false;
 var lastOrderId="",lastBatchOrderId="",lastOrderAcc=null,lastOrderBatch=false;
 
@@ -220,10 +222,11 @@ function save(){
     interval:Math.max(100,parseInt($("rateInterval").value,10)||500),
     backoff:Math.max(1,parseInt($("rateBackoff").value,10)||60)};
   var accs=state.accounts.map(function(a){return{phone:a.phone,pass:a.pass,enabled:a.enabled};});
-  try{localStorage.setItem(LS_KEY,JSON.stringify({accounts:accs,spt1:state.spt1,spt2:state.spt2,watch:state.watch,notice:state.notice,rate:state.rate,rateBackoff60:1}));}catch(e){}
+  try{localStorage.setItem(LS_KEY,JSON.stringify({accounts:accs,spt1:state.spt1,spt2:state.spt2,watch:state.watch,notice:state.notice,rate:state.rate,rateBackoff60:1,rateReset20261228:1}));}catch(e){}
 }
 function load(){
-  try{var s=JSON.parse(localStorage.getItem(LS_KEY)||"null");if(s){state.accounts=(s.accounts||[]).map(function(a){a.enabled=a.enabled!==false;a._token=null;a._loginP=null;a._done=0;a._status="未测登录";return a;});state.spt1=s.spt1||"";state.spt2=s.spt2||"";if(s.watch){state.watch=s.watch;if(!s.watch.racePay)state.watch.autoPay=true;}if(s.notice)state.notice=s.notice;if(s.rate)state.rate={lanes:s.rate.lanes===2?2:1,interval:Math.max(100,s.rate.interval||500),backoff:s.rateBackoff60?Math.max(1,s.rate.backoff||60):60};}}catch(e){}
+  var migrated=false;
+  try{var s=JSON.parse(localStorage.getItem(LS_KEY)||"null");if(s){state.accounts=(s.accounts||[]).map(function(a){a.enabled=a.enabled!==false;a._token=null;a._loginP=null;a._done=0;a._status="未测登录";return a;});state.spt1=s.spt1||"";state.spt2=s.spt2||"";if(s.watch){state.watch=s.watch;if(!s.watch.racePay)state.watch.autoPay=true;}if(s.notice)state.notice=s.notice;if(s.rate)state.rate={lanes:s.rate.lanes===2?2:1,interval:Math.max(100,s.rate.interval||500),backoff:s.rateBackoff60?Math.max(1,s.rate.backoff||60):60};if(!s.rateReset20261228){state.rate={lanes:1,interval:500,backoff:60};if(state.notice)state.notice.on=false;migrated=true;}}}catch(e){}
   $("spt1").value=state.spt1;$("spt2").value=state.spt2;
   $("watchName").value=state.watch.name||"";$("watchMax").value=state.watch.max||"";
   $("watchCap").value=state.watch.cap||1;$("watchMode").value=state.watch.mode||"specific";
@@ -231,6 +234,7 @@ function load(){
   $("noticeOn").checked=!!state.notice.on;$("noticeInterval").value=state.notice.interval||5;$("noticeCap").value=state.notice.cap||1;$("noticeKeyword").value=state.notice.keyword||"";$("noticeHardCap").value=state.notice.hardCap||"";$("manualPay").checked=state.watch.autoPay===false;$("autoPay").checked=state.watch.autoPay!==false;
   $("rateLanes").value=String(state.rate.lanes||1);$("rateInterval").value=state.rate.interval||500;$("rateBackoff").value=state.rate.backoff||60;
   renderAccs();
+  if(migrated){save();log("频率已强制重置一次：1路 间隔500毫秒 频繁退避60秒，公告监控默认关");}
 }
 function renderAccs(){
   var box=$("accList");box.innerHTML="";
@@ -255,10 +259,19 @@ function freqPause(){
   if(gateLoggedUntil<gateUntil){gateLoggedUntil=gateUntil;log("访问频繁，全部暂停退避"+(state.rate.backoff||60)+"秒再恢复（公告与盯单共用）");}
 }
 async function waitGate(){
-  while((running||sellRunning)&&Date.now()<gateUntil)await sleep(Math.min(500,gateUntil-Date.now()));
+  while(Date.now()<gateUntil)await sleep(Math.min(500,gateUntil-Date.now()));
 }
 async function api(path,body,token){
-  await waitGate();
+  var slot=apiSlotChain.then(async function(){
+    await waitGate();
+    var iv=Math.max(100,state.rate.interval||500);
+    var wait=lastApiStart+iv-Date.now();
+    if(wait>0)await sleep(wait);
+    await waitGate();
+    lastApiStart=Date.now();
+  });
+  apiSlotChain=slot.catch(function(){});
+  await slot;
   var headers={"Content-Type":"application/json"};
   if(token)headers["token"]=token;
   var r=await fetch(API+path,{method:"POST",headers:headers,body:JSON.stringify(body||{})});
@@ -329,9 +342,29 @@ async function sliderCheck(mode){
   if(v===undefined&&d.value!==undefined)v=d.value;
   return String(v)==="1";
 }
+function findGoodsInCache(name){
+  for(var i=0;i<marketGoods.length;i++){
+    var it=marketGoods[i];
+    var n=it.name||it.goods_name||it.title||"";
+    if(n===name)return it.id||it.goods_id||null;
+  }
+  return null;
+}
 async function resolveGoods(acc,name){
+  var cached=findGoodsInCache(name);
+  if(cached)return cached;
+  if(marketGoods.length&&marketGoodsComplete&&Date.now()-marketGoodsAt<60000)return null;
+  try{
+    await fetchMarketGoods(false);
+    cached=findGoodsInCache(name);
+    if(cached)return cached;
+    if(marketGoodsComplete)return null;
+  }catch(e){
+    if(isFrequent(e.message))throw e;
+    log("市场藏品缓存拉取失败："+e.message+"，改登录分页查");
+  }
   var token=await ensureToken(acc);
-  for(var page=1;page<=10;page++){
+  for(var page=(marketGoods.length?6:1);page<=10;page++){
     var j=await api("/market/market/getMarketList",{goods_type:2,page:page,list_rows:50},token);
     if(isAuthFail(j)){token=await relogin(acc);j=await api("/market/market/getMarketList",{goods_type:2,page:page,list_rows:50},token);}
     var list=(j.data&&(j.data.list||j.data.data))||j.data||[];
@@ -800,19 +833,18 @@ $("btnStop").onclick=stop;
 document.querySelectorAll("[data-qty]").forEach(function(b){b.onclick=function(){$("watchCap").value=b.dataset.qty;save();};});
 document.querySelectorAll("[data-price]").forEach(function(b){b.onclick=function(){var v=parseFloat($("watchMax").value)||0;v=Math.max(0,Math.round((v+parseFloat(b.dataset.price))*100)/100);$("watchMax").value=v;save();};});
 
-// ---- 选藏品（getMarketList匿名可读，限价reprice_limit/最低min_price实证） ----
-var marketGoods=[],marketGoodsAt=0;
+// ---- 选藏品（getMarketList匿名可读，限价reprice_limit/最低min_price实证；点选藏品才拉，打开页面不自动检测） ----
 async function fetchMarketGoods(force){
   if(!force&&marketGoods.length&&Date.now()-marketGoodsAt<60000)return marketGoods;
-  var all=[];
+  var all=[],complete=false;
   for(var page=1;page<=5;page++){
     var j=await api("/market/market/getMarketList",{goods_type:2,page:page,list_rows:50});
     if(j.code!==1)throw new Error(j.msg||"市场藏品列表失败");
     var list=Array.isArray(j.data)?j.data:((j.data&&(j.data.list||j.data.data))||[]);
     all=all.concat(list);
-    if(list.length<50)break;
+    if(list.length<50){complete=true;break;}
   }
-  marketGoods=all;marketGoodsAt=Date.now();
+  marketGoods=all;marketGoodsAt=Date.now();marketGoodsComplete=complete;
   return all;
 }
 function renderGoodsList(){
@@ -981,9 +1013,8 @@ $("btnSell").onclick=async function(){
   log("批量寄售完成 成功"+ok+" 失败"+fail+(sellStop?"（已停止）":""));
   save();await wxStdPush("火兔批量寄售完成",wxCardHtml("火兔批量寄售完成\n平台 火兔\n类型 批量寄售\n下单账号 "+maskPhone(sellAcc.phone)+"\n单价 ¥"+price.toFixed(2)+"\n数量 "+ok+"个\n备注 成功"+ok+" 失败"+fail),null);
 };
-fetchMarketGoods(false).then(function(list){log("市场藏品自动检测 "+list.length+"个，点选藏品填名和最高单价");}).catch(function(e){log("市场藏品自动检测失败："+e.message+"（点选藏品可重试）");});
 load();
-log("页面就绪。抢付模式：添加账号测登录，填SPT和支付密码，填藏品名和最高价后开始抢付。");
+log("页面就绪。抢付模式：添加账号测登录，填SPT和支付密码，点选藏品拉列表或手动填藏品名和最高价后开始抢付。");
 </script>
 
 <script>
