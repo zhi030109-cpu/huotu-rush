@@ -202,7 +202,7 @@ var LS_KEY="huotu_rush_v1";
 var state={accounts:[],spt1:"",spt2:"",watch:{name:"",max:"",cap:1,mode:"specific",autoPay:true,payPass:"",racePay:true},notice:{on:false,interval:5,cap:1,keyword:"",hardCap:""},rate:{lanes:1,interval:500,backoff:60}};
 var gateUntil=0,gateLoggedUntil=0,listCache={};
 var marketGoods=[],marketGoodsAt=0,marketGoodsComplete=false;
-var apiSlotChain=Promise.resolve(),lastApiStart=0;
+var apiSlotChain=Promise.resolve(),lastApiStart=0,apiInFlight=0,apiExclusive=false,apiQueue=[];
 var running=false, wakeLock=null, sellRunning=false, sellStop=false;
 var lastOrderId="",lastBatchOrderId="",lastOrderAcc=null,lastOrderBatch=false;
 
@@ -261,7 +261,28 @@ function freqPause(){
 async function waitGate(){
   while(Date.now()<gateUntil)await sleep(Math.min(500,gateUntil-Date.now()));
 }
-async function api(path,body,token){
+function pumpApiQueue(){
+  while(apiQueue.length){
+    var head=apiQueue[0];
+    if(head.exclusive){if(apiInFlight>0||apiExclusive)return;}
+    else if(apiExclusive)return;
+    apiQueue.shift();
+    if(head.exclusive)apiExclusive=true;
+    apiInFlight++;
+    head.resolve();
+    if(head.exclusive)return;
+  }
+}
+function acquireApi(exclusive){
+  return new Promise(function(resolve){apiQueue.push({exclusive:!!exclusive,resolve:resolve});pumpApiQueue();});
+}
+function releaseApi(exclusive){
+  apiInFlight=Math.max(0,apiInFlight-1);
+  if(exclusive)apiExclusive=false;
+  pumpApiQueue();
+}
+async function api(path,body,token,opts){
+  var exclusive=!!(opts&&opts.exclusive);
   var slot=apiSlotChain.then(async function(){
     await waitGate();
     var iv=Math.max(100,state.rate.interval||500);
@@ -272,12 +293,15 @@ async function api(path,body,token){
   });
   apiSlotChain=slot.catch(function(){});
   await slot;
-  var headers={"Content-Type":"application/json"};
-  if(token)headers["token"]=token;
-  var r=await fetch(API+path,{method:"POST",headers:headers,body:JSON.stringify(body||{})});
-  var j=await r.json();
-  if(isFrequent(j.msg))freqPause();
-  return j;
+  await acquireApi(exclusive);
+  try{
+    var headers={"Content-Type":"application/json"};
+    if(token)headers["token"]=token;
+    var r=await fetch(API+path,{method:"POST",headers:headers,body:JSON.stringify(body||{})});
+    var j=await r.json();
+    if(isFrequent(j.msg))freqPause();
+    return j;
+  }finally{releaseApi(exclusive);}
 }
 function isFrequent(msg){return /访问频繁|非法请求|频繁/.test(String(msg||""));}
 function isAuthFail(j){return j&&(j.code===401||/请登录|请先登录|登录过期|token/i.test(String(j.msg||"")));}
@@ -661,7 +685,7 @@ async function worker(acc,ctx){
 }
 
 async function fetchNotices(){
-  var j=await api("/index/afficheList",{page:1,category:0});
+  var j=await api("/index/afficheList",{page:1,category:0},null,{exclusive:true});
   var d=j.data||{};
   var list=d.data||d.list||[];
   return Array.isArray(list)?list:[];
@@ -695,7 +719,7 @@ async function noticeTrigger(ready,item){
   log("新公告："+title);
   await pushWx("火兔新公告 "+title,url);
   var detail=null;
-  try{var j=await api("/index/afficheDetail/ids/"+item.id,{});detail=j.data||null;}
+  try{var j=await api("/index/afficheDetail/ids/"+item.id,{},null,{exclusive:true});detail=j.data||null;}
   catch(e){log("拉公告详情异常："+e.message);}
   var kw=decodeEnt(state.notice.keyword||"").trim();
   var fullText=decodeEnt(title)+" "+stripHtml(detail&&detail.content);
@@ -728,23 +752,41 @@ async function noticeTrigger(ready,item){
     }catch(e){log("公告藏品《"+name+"》锁单异常："+e.message);}
   }
 }
+async function noticeSleep(ms){
+  var end=Date.now()+ms;
+  while(running&&Date.now()<end)await sleep(Math.min(500,end-Date.now()));
+}
 async function noticeMonitor(ready){
-  var seen={};
-  try{
-    var base=await fetchNotices();
-    base.forEach(function(it){seen[it.id]=1;});
-    log("公告监控基线已建：已有"+base.length+"条不触发，每"+state.notice.interval+"秒轮询新公告");if(base.length)setSt("noticeBar","公告："+(base[0].title||""));
-  }catch(e){log("公告基线拉取异常："+e.message);}
+  var seen={},failCount=0;
+  while(running){
+    try{
+      var base=await fetchNotices();
+      base.forEach(function(it){seen[it.id]=1;});
+      failCount=0;
+      log("公告监控基线已建：已有"+base.length+"条不触发，每"+state.notice.interval+"秒轮询新公告");if(base.length)setSt("noticeBar","公告："+(base[0].title||""));
+      break;
+    }catch(e){
+      failCount++;
+      log("公告基线拉取异常（第"+failCount+"次失败）："+e.message+"，退避60秒再试");
+      await noticeSleep(60000);
+    }
+  }
   while(running){
     await waitGate();
-    await sleep(Math.max(1,state.notice.interval||5)*1000);
+    await noticeSleep(Math.max(1,state.notice.interval||5)*1000);
     if(!running)break;
     try{
       var list=await fetchNotices();
+      if(failCount>0)log("公告轮询恢复（此前连续失败"+failCount+"次）");
+      failCount=0;
       var fresh=list.filter(function(it){return !seen[it.id];}).sort(function(a,b){return a.id-b.id;});
       fresh.forEach(function(it){seen[it.id]=1;});
       for(var i=0;i<fresh.length;i++){if(!running)break;await noticeTrigger(ready,fresh[i]);}
-    }catch(e){log("公告轮询异常："+e.message);}
+    }catch(e){
+      failCount++;
+      log("公告轮询异常（第"+failCount+"次失败）："+e.message+"，退避60秒再试");
+      await noticeSleep(60000);
+    }
   }
 }
 
