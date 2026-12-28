@@ -87,7 +87,7 @@ header p{text-align:center}
 </div>
 
 <div class="panel on" id="tabJianlou">
-<div class="noticebar" id="noticeBar">公告：开启公告监控后显示最新公告</div>
+<div class="noticebar" id="noticeBar">公告监控已关闭，不再轮询公告</div>
 <section>
 <h2>市场捡漏</h2>
 <p class="lbl">抢购藏品</p>
@@ -107,7 +107,7 @@ header p{text-align:center}
 <div><p class="lbl">并发路数</p><select id="rateLanes"><option value="1">1路（防限流推荐）</option><option value="2">2路（易频繁）</option></select></div>
 <div><p class="lbl">频繁退避秒</p><input id="rateBackoff" inputmode="numeric" placeholder="频繁退避秒" value="60"></div>
 </div>
-<p class="tip warn">限流是IP层面的：任一请求报频繁，公告监控和手动盯单全部暂停退避60秒再恢复（共用）。切网络（WiFi换流量）或PC版易代理轮换IP最有效。批量每轮上限取藏品 batch_pay_num（前端默认9），超量自动分轮。</p>
+<p class="tip warn">限流是IP层面的：任一请求报频繁，手动盯单暂停退避60秒再恢复。切网络（WiFi换流量）或PC版易代理轮换IP最有效。批量每轮上限取藏品 batch_pay_num（前端默认9），超量自动分轮。</p>
 </section>
 
 <section>
@@ -120,7 +120,7 @@ header p{text-align:center}
 
 <section>
 <h2>盯公告（自动锁付）</h2>
-<label class="chk"><input type="checkbox" id="noticeOn"> 开启公告监控</label>
+<label class="chk"><input type="checkbox" id="noticeOn" disabled> 公告监控已关闭（不再轮询）</label>
 <div class="row">
 <div><p class="lbl">轮询间隔秒</p><input id="noticeInterval" inputmode="numeric" placeholder="轮询间隔秒" value="5"></div>
 <div><p class="lbl">份数（每号）</p><input id="noticeCap" inputmode="numeric" placeholder="份数（每号）" value="1"></div>
@@ -129,7 +129,7 @@ header p{text-align:center}
 <input id="noticeKeyword" placeholder="藏品名关键词（可空，只锁含关键词的公告）">
 <input id="noticeHardCap" inputmode="decimal" placeholder="硬上限（可空，锁单价不超此价）">
 </div>
-<p class="tip warn">开启后点底部一键上车：先拉公告建基线（已有公告不触发），之后轮询新公告，解析涉及藏品，查市场最低价，锁单价不高于最低价115%（且不超硬上限）才自动锁单并按上面支付方式付款，超过不锁并推送说明。解析不到藏品只推送公告。公告监控与手动盯单可同时开，停止按钮全停。</p>
+<p class="tip warn">公告轮询已关闭，不再拉取公告；只保留手动捡漏，填藏品名点底部一键上车。</p>
 </section>
 
 <section id="payBox">
@@ -217,7 +217,7 @@ function save(){
   state.watch={name:$("watchName").value.trim(),max:$("watchMax").value.trim(),
     cap:parseInt($("watchCap").value,10)||1,mode:$("watchMode").value,
     autoPay:$("autoPay").checked,payPass:$("payPass").value,racePay:true};
-  state.notice={on:$("noticeOn").checked,interval:parseInt($("noticeInterval").value,10)||5,cap:parseInt($("noticeCap").value,10)||1,keyword:$("noticeKeyword").value.trim(),hardCap:$("noticeHardCap").value.trim()};
+  state.notice={on:false,interval:parseInt($("noticeInterval").value,10)||5,cap:parseInt($("noticeCap").value,10)||1,keyword:$("noticeKeyword").value.trim(),hardCap:$("noticeHardCap").value.trim()};
   state.rate={lanes:parseInt($("rateLanes").value,10)===2?2:1,
     interval:Math.max(100,parseInt($("rateInterval").value,10)||500),
     backoff:Math.max(1,parseInt($("rateBackoff").value,10)||60)};
@@ -226,12 +226,12 @@ function save(){
 }
 function load(){
   var migrated=false;
-  try{var s=JSON.parse(localStorage.getItem(LS_KEY)||"null");if(s){state.accounts=(s.accounts||[]).map(function(a){a.enabled=a.enabled!==false;a._token=null;a._loginP=null;a._done=0;a._status="未测登录";return a;});state.spt1=s.spt1||"";state.spt2=s.spt2||"";if(s.watch){state.watch=s.watch;if(!s.watch.racePay)state.watch.autoPay=true;}if(s.notice)state.notice=s.notice;if(s.rate)state.rate={lanes:s.rate.lanes===2?2:1,interval:Math.max(100,s.rate.interval||500),backoff:s.rateBackoff60?Math.max(1,s.rate.backoff||60):60};if(!s.rateReset20261228){state.rate={lanes:1,interval:500,backoff:60};if(state.notice)state.notice.on=false;migrated=true;}}}catch(e){}
+  try{var s=JSON.parse(localStorage.getItem(LS_KEY)||"null");if(s){state.accounts=(s.accounts||[]).map(function(a){a.enabled=a.enabled!==false;a._token=null;a._loginP=null;a._done=0;a._status="未测登录";return a;});state.spt1=s.spt1||"";state.spt2=s.spt2||"";if(s.watch){state.watch=s.watch;if(!s.watch.racePay)state.watch.autoPay=true;}if(s.notice)state.notice=s.notice;state.notice.on=false;if(s.rate)state.rate={lanes:s.rate.lanes===2?2:1,interval:Math.max(100,s.rate.interval||500),backoff:s.rateBackoff60?Math.max(1,s.rate.backoff||60):60};if(!s.rateReset20261228){state.rate={lanes:1,interval:500,backoff:60};if(state.notice)state.notice.on=false;migrated=true;}}}catch(e){}
   $("spt1").value=state.spt1;$("spt2").value=state.spt2;
   $("watchName").value=state.watch.name||"";$("watchMax").value=state.watch.max||"";
   $("watchCap").value=state.watch.cap||1;$("watchMode").value=state.watch.mode||"specific";
   $("autoPay").checked=state.watch.autoPay!==false;$("payPass").value=state.watch.payPass||"";
-  $("noticeOn").checked=!!state.notice.on;$("noticeInterval").value=state.notice.interval||5;$("noticeCap").value=state.notice.cap||1;$("noticeKeyword").value=state.notice.keyword||"";$("noticeHardCap").value=state.notice.hardCap||"";$("manualPay").checked=state.watch.autoPay===false;$("autoPay").checked=state.watch.autoPay!==false;
+  $("noticeOn").checked=false;$("noticeOn").disabled=true;$("noticeInterval").value=state.notice.interval||5;$("noticeCap").value=state.notice.cap||1;$("noticeKeyword").value=state.notice.keyword||"";$("noticeHardCap").value=state.notice.hardCap||"";$("manualPay").checked=state.watch.autoPay===false;$("autoPay").checked=state.watch.autoPay!==false;
   $("rateLanes").value=String(state.rate.lanes||1);$("rateInterval").value=state.rate.interval||500;$("rateBackoff").value=state.rate.backoff||60;
   renderAccs();
   if(migrated){save();log("频率已强制重置一次：1路 间隔500毫秒 频繁退避60秒，公告监控默认关");}
@@ -756,7 +756,7 @@ async function noticeSleep(ms){
   var end=Date.now()+ms;
   while(running&&Date.now()<end)await sleep(Math.min(500,end-Date.now()));
 }
-async function noticeMonitor(ready){
+async function noticeMonitor(ready){return; // 公告轮询已关闭
   var seen={},failCount=0;
   while(running){
     try{
@@ -794,7 +794,7 @@ async function start(){
   if(running)return;
   save();
   var name=state.watch.name;
-  if(!name&&!state.notice.on){log("先填藏品名，或开启公告监控");return;}
+  state.notice.on=false;if(!name){log("先填藏品名（公告监控已关闭，只手动捡漏）");return;}
   if(name&&state.watch.mode==="batch"&&!(parseFloat(state.watch.max)>0)){log("批量下单必须填抢购价格（单价），填好再开始");return;}
   var accs=state.accounts.filter(function(a){return a.enabled;});
   if(!accs.length){log("没有启用的账号");return;}
@@ -807,7 +807,7 @@ async function start(){
     max:state.watch.max===""?null:parseFloat(state.watch.max),goodsId:null,key:null,skipIds:{}};
   if(name)log("开始抢付《"+name+"》最高价"+(ctx.max==null?"不限":"¥"+ctx.max)+" 每号"+ctx.cap+"份 "+(ctx.mode==="fast"?"快捷下单":ctx.mode==="batch"?"批量下单":"普通下单")+" "+(state.watch.autoPay?"自动支付":"手动付款"));
   log("频率："+state.rate.lanes+"路 间隔"+state.rate.interval+"毫秒 频繁退避"+state.rate.backoff+"秒");
-  if(state.notice.on)log("公告监控开启：每"+state.notice.interval+"秒轮询，每号批量锁"+state.notice.cap+"份，上限最低价115%");
+  log("公告监控已关闭，不轮询公告，只手动捡漏");
   try{
     if(await sliderCheck(ctx.mode)){
       log("滑块验证已开启，停手报警，不硬闯");
@@ -849,7 +849,7 @@ async function start(){
       }
     }catch(e){log("解析藏品异常："+e.message);if(!state.notice.on){stop();return;}}
   }
-  if(state.notice.on)jobs.push(noticeMonitor(ready));
+  /* 公告轮询已关闭，不启动 noticeMonitor */
   await Promise.all(jobs);
   if(running){log("全部账号已抢满或结束");stop();}
 }
